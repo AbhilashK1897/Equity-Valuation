@@ -1,0 +1,303 @@
+1          /* cap input rows for the captured run */
+2          options obs=100;
+NOTE: Option OBS changed to 100.
+3
+4          /* mock inputs standing in for the CRSP/Fama-French data the script reads */
+5          libname my "%sysfunc(pathname(work))";
+NOTE: Library MY assigned path=/tmp/work/r_f7ab8bedd9424af288ea62594708997b/work/1220b706-394d-4b5f-8712-0c03492f310f.
+6
+7          data my.factors_monthly;
+8            format dateff date9.;
+9            do i=0 to 15;
+10             dateff = intnx('month','01SEP2021'd,i,'end');
+11             if month(dateff)=12 then dateff = mdy(12,30,year(dateff));
+12             year = year(dateff);
+13             month = month(dateff);
+14             rf     = 0.0002 + 0.0001*cos(i);
+15             mktrf  = 0.02*sin(i*1.3) + 0.004;
+16             smb    = 0.012*cos(i*0.9);
+17             hml    = 0.015*sin(i*0.7+1);
+18             umd    = 0.018*cos(i*1.1+2);
+19             output;
+20           end;
+21           drop i;
+22         run;
+NOTE: DATA MY.FACTORS_MONTHLY
+
+
+NOTE: The data set MY.FACTORS_MONTHLY has 16 observations and 8 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+23
+24         data gross_profit;
+25           set my.factors_monthly;
+26           exret = 0.006 + 0.5*mktrf + 0.3*hml + 0.004*sin(_n_*2.1);
+27         run;
+NOTE: DATA WORK.GROSS_PROFIT
+
+
+NOTE: There were 16 observations read from the data set MY.FACTORS_MONTHLY.
+NOTE: The data set WORK.GROSS_PROFIT has 16 observations and 9 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+28
+29         **1. Create dataset - wide**;
+30         data wide;
+31         set gross_profit;
+32         value_momentum = hml + umd;
+33         gross_profit_plus_value = hml + exret;
+34         label value_momentum ='Value plus Momentum';
+35         label gross_profit_plus_value ='Gross profit plus Value';
+36         run;
+NOTE: DATA WORK.WIDE
+
+
+NOTE: There were 16 observations read from the data set WORK.GROSS_PROFIT.
+NOTE: The data set WORK.WIDE has 16 observations and 11 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+37
+38         **2. Transpose wide to long **;
+39         proc transpose data=wide out=long;
+40         by dateff;
+41         var mktrf hml smb umd value_momentum gross_profit_plus_value;
+42         run;
+NOTE: PROC TRANSPOSE data=WORK.WIDE
+
+NOTE: The data set WORK.LONG has 96 observations and 4 variables.
+43
+44
+45         **3. Creating dataset portfolio **;
+46         data portfolio_temp (RENAME=(dateff=date _LABEL_=bin COL1=exret) KEEP=dateff _LABEL_ COL1);
+47         set long;
+48         run;
+NOTE: DATA WORK.PORTFOLIO_TEMP
+
+
+NOTE: There were 96 observations read from the data set WORK.LONG.
+NOTE: The data set WORK.PORTFOLIO_TEMP has 96 observations and 3 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+49
+50         **4. Merge Portfolio and factors monthly **;
+51         proc sql;
+52         create table final_portfolio as
+53         select a.*, a.exret + b.rf as ret,b.*
+54         from portfolio_temp as a, my.factors_monthly as b
+55         where a.date=b.dateff
+56         order by bin,a.date;
+57         quit;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.FINAL_PORTFOLIO created.
+NOTE: PROC SQL statement used.
+58
+59
+60         **5. Compound total returns for each bin and graph**;
+61
+62         data portfolio_graph;
+63         set final_portfolio;
+64         where bin in ("Value plus Momentum", "Gross profit plus Value");
+65         by bin;
+66
+67         if first.bin then cumret1=10000;
+68         if ret ne . then cumret1=cumret1*(1+ret);
+69         else cumret1=cumret1;
+70         cumret=cumret1-1;
+71         retain cumret1;
+72
+73
+74         format cumret1 dollar15.2 ;
+75         label cumret1="Value of Dollar Invested In Portfolio";
+76
+77         run;
+NOTE: DATA WORK.PORTFOLIO_GRAPH
+
+
+NOTE: There were 32 observations read from the data set WORK.FINAL_PORTFOLIO.
+      WHERE bin in ('Value plus Momentum', 'Gross profit plus Value');
+NOTE: The data set WORK.PORTFOLIO_GRAPH has 32 observations and 14 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+78
+79         *Graph Cumulative Performance with Log Scale;
+80         proc sgplot data=portfolio_graph ;
+81
+82            title 'Strategy comparsion: Cumulative Performance';
+83            footnote 'Log Scale';
+84            series x=date y=cumret1 / group=bin lineattrs=(thickness=2);
+85         Xaxis type=time ;
+86         Yaxis type=log logbase=10 logstyle=linear ; *log based scale;
+87
+88         run;
+NOTE: PROC SGPLOT data=WORK.PORTFOLIO_GRAPH
+
+NOTE: PROC SGPLOT output written to: ./ods_output/sgplot.svg
+89
+90         proc print data=portfolio_graph (keep= date bin cumret1) label;
+91         where date='30DEC2022'd;
+92         label
+93         date='Portfolio on Date'
+94         bin='Strategy'
+95         cumret1='Portfolio Value';
+96         format date date9.;
+97         title1 "Comparison between the Strategies";
+98         title2 "Portfolio Final Value";
+99         run;
+NOTE: PROC PRINT data=WORK.PORTFOLIO_GRAPH
+
+NOTE: PROC PRINT completed: 2 observations printed, 3 variables
+100
+101
+102
+103        **6. Calculate Sharpe Ratios and Print **;
+104
+105        proc means data=final_portfolio n mean median std min max p1 skew ;
+106        where bin in ("Value plus Momentum", "Gross profit plus Value");
+107        by bin;
+108        var ret ;
+109        /* output out=mean_std mean= std= /autoname autolabel; */
+110        run;
+NOTE: PROC MEANS
+NOTE: PROC MEANS statement used.
+111        *!EXAMINE THE RETURNS AND STANDARD DEVIATION;
+112
+113        proc means data=final_portfolio noprint;
+114        where bin in ("Value plus Momentum", "Gross profit plus Value");
+115        by bin;
+116        var exret ;
+117        output out=mean_std mean= std= /autoname autolabel; */
+118        run;
+NOTE: PROC MEANS
+NOTE: Output dataset WORK.MEAN_STD has 2 observations and 5 variables.
+NOTE: PROC MEANS statement used.
+119
+120
+121        data sharpe;
+122        set mean_std;
+123
+124        sharpe_ratio=exret_mean/exret_StdDev;
+125        label
+126        exret_mean="Mean Excess Return"
+127        exret_StdDev="Standard Deviation of Excess Returns"
+128        sharpe_ratio="Sharpe Ratio"
+129        ;
+130
+131        format exret_mean exret_StdDev percentn10.2 sharpe_ratio 10.2;
+132        drop _type_ _freq_;
+133
+134
+135        run;
+NOTE: DATA WORK.SHARPE
+
+
+NOTE: There were 2 observations read from the data set WORK.MEAN_STD.
+NOTE: The data set WORK.SHARPE has 2 observations and 4 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+136
+137        proc print noobs label;
+138        title "Stratgey comparison: Sharpe Ratio by bin";
+139        run;
+NOTE: PROC PRINT data=WORK.SHARPE
+
+NOTE: PROC PRINT completed: 2 observations printed, 4 variables
+140
+141
+142        ** Question 4**;
+143
+144        *CAPM regression;
+145        proc reg data = final_portfolio outest = CAPM_out edf noprint tableout;
+146        by bin;
+147        model exret = mktrf;
+148        quit;
+NOTE: PROC REG data=WORK.FINAL_PORTFOLIO
+
+NOTE: PROC REG: processed 3 job(s) in batch
+NOTE: OUTEST dataset WORK.CAPM_OUT written with 18 observations.
+149
+150        *CAPM clean up regression output;
+151        data CAPM_out;
+152        set CAPM_out;
+153        where  _TYPE_ in ('PARMS','T') and bin in ("Value plus Momentum", "Gross profit plus Value"); *just keep Coefficients (Parms) and T-statistics (T);
+154
+155        *rescale intercept to percentage but only the PARMS, not T (Cant use percentage format because it would change T-stat also);
+156        IF _TYPE_ ='PARMS' THEN intercept=intercept*100;
+157
+158        label
+159        intercept="Alpha: CAPM"
+160        mktrf="Market Beta: CAPM"
+161        ;
+162
+163        format intercept mktrf 10.2;
+164
+165        keep bin _type_ intercept mktrf;
+166
+167        rename
+168        intercept=alpha_capm
+169        mktrf=mktrf_capm
+170        ;
+171        run;
+NOTE: DATA WORK.CAPM_OUT
+
+
+NOTE: There were 4 observations read from the data set WORK.CAPM_OUT.
+      WHERE _TYPE_ in ('PARMS', 'T') and bin in ('Value plus Momentum', 'Gross profit plus Value');
+NOTE: The data set WORK.CAPM_OUT has 4 observations and 4 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+172
+173
+174        *Fama French 3 Factor;
+175        proc reg data = final_portfolio outest = FF3_out edf noprint tableout;
+176        by bin;
+177        model exret = mktrf smb hml;
+178        quit;
+NOTE: PROC REG data=WORK.FINAL_PORTFOLIO
+
+NOTE: PROC REG: processed 3 job(s) in batch
+NOTE: OUTEST dataset WORK.FF3_OUT written with 18 observations.
+179
+180
+181        *FAMA FRENCH ALPHA AND BETAS*;
+182        data FF3_out;
+183        set FF3_out;
+184        where  _TYPE_ in ('PARMS','T');
+185
+186        *rescale intercept to percentage but only the PARMS, not T;
+187        IF _TYPE_ ='PARMS' THEN intercept=intercept*100;
+188
+189        label
+190        intercept="Alpha: FF3"
+191        mktrf="Market Beta: FF3"
+192        smb="SMB Beta"
+193        hml="HML Beta"
+194        ;
+195
+196        format intercept mktrf smb hml 10.2;
+197
+198        keep bin _type_ intercept mktrf smb hml;
+199
+200        rename
+201        intercept=alpha_ff3
+202        mktrf=mktrf_ff3
+203        ;
+204
+205        run;
+NOTE: DATA WORK.FF3_OUT
+
+
+NOTE: There were 6 observations read from the data set WORK.FF3_OUT.
+      WHERE _TYPE_ in ('PARMS', 'T');
+NOTE: The data set WORK.FF3_OUT has 6 observations and 6 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+206

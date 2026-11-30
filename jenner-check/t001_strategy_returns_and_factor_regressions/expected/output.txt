@@ -1,0 +1,50 @@
+                                           Comparison between the Strategies       07:17 Monday, November 30, 2026     1
+                                                 Portfolio Final Value
+
+                                    Portfolio
+                             Obs     on Date     Strategy                   Portfolio Value
+
+                              16    30DEC2022    Gross profit plus Value         $11,472.10
+                              32    30DEC2022    Value plus Momentum              $9,884.69
+
+
+                                                       Log Scale
+                                           Comparison between the Strategies       07:17 Monday, November 30, 2026     2
+                                                 Portfolio Final Value
+
+----------------------------------- LABEL OF FORMER VARIABLE=Gross profit plus Value -----------------------------------
+
+                                                  The MEANS Procedure
+
+                                                Analysis Variable : ret
+
+    N            Mean          Median         Std Dev         Minimum         Maximum        1st Pctl        Skewness
+   ------------------------------------------------------------------------------------------------------------------
+   16       0.0087673       0.0058182       0.0177775      -0.0167996       0.0337408      -0.0167996      -0.0856835
+   ------------------------------------------------------------------------------------------------------------------
+
+
+------------------------------------- LABEL OF FORMER VARIABLE=Value plus Momentum -------------------------------------
+
+                                                Analysis Variable : ret
+
+    N            Mean          Median         Std Dev         Minimum         Maximum        1st Pctl        Skewness
+   ------------------------------------------------------------------------------------------------------------------
+   16      -0.0005923       0.0014131       0.0168124      -0.0251728       0.0312905      -0.0251728       0.2242193
+   ------------------------------------------------------------------------------------------------------------------
+
+
+                                                       Log Scale
+                                        Stratgey comparison: Sharpe Ratio by bin                                       3
+                                                                                   07:17 Monday, November 30, 2026
+
+                                                                      Standard
+                                                            Mean     Deviation
+                                                          Excess     of Excess        Sharpe
+                           bin                            Return       Returns         Ratio
+
+                           Gross profit plus Value        0.86%         1.78%           0.48
+                           Value plus Momentum           -0.08%         1.69%          -0.05
+
+
+                                                       Log Scale

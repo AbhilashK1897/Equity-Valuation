@@ -1,0 +1,417 @@
+1          /* cap input rows for the captured run */
+2          options obs=100;
+NOTE: Option OBS changed to 100.
+3
+4          /* mock inputs standing in for the CRSP/Fama-French data the script reads */
+5          libname my "%sysfunc(pathname(work))";
+NOTE: Library MY assigned path=/tmp/work/r_dd7c5eed7afc4c77a834bd1f06ab4850/work/f3ac040c-7c6b-4e36-9087-8a2bbb45a8dd.
+6
+7          data my.factors_monthly;
+8            format dateff date9.;
+9            do i=0 to 15;
+10             dateff = intnx('month','01SEP2021'd,i,'end');
+11             if month(dateff)=12 then dateff = mdy(12,30,year(dateff));
+12             year = year(dateff);
+13             month = month(dateff);
+14             rf     = 0.0002 + 0.0001*cos(i);
+15             mktrf  = 0.02*sin(i*1.3) + 0.004;
+16             smb    = 0.012*cos(i*0.9);
+17             hml    = 0.015*sin(i*0.7+1);
+18             umd    = 0.018*cos(i*1.1+2);
+19             output;
+20           end;
+21           drop i;
+22         run;
+NOTE: DATA MY.FACTORS_MONTHLY
+
+
+NOTE: The data set MY.FACTORS_MONTHLY has 16 observations and 8 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+23
+24         data gross_profit;
+25           set my.factors_monthly;
+26           exret = 0.006 + 0.5*mktrf + 0.3*hml + 0.004*sin(_n_*2.1);
+27         run;
+NOTE: DATA WORK.GROSS_PROFIT
+
+
+NOTE: There were 16 observations read from the data set MY.FACTORS_MONTHLY.
+NOTE: The data set WORK.GROSS_PROFIT has 16 observations and 9 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+28
+29         **1. Create dataset - wide**;
+30         data wide;
+31         set gross_profit;
+32         value_momentum = hml + umd;
+33         gross_profit_plus_value = hml + exret;
+34         label value_momentum ='Value plus Momentum';
+35         label gross_profit_plus_value ='Gross profit plus Value';
+36         run;
+NOTE: DATA WORK.WIDE
+
+
+NOTE: There were 16 observations read from the data set WORK.GROSS_PROFIT.
+NOTE: The data set WORK.WIDE has 16 observations and 11 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+37
+38         **2. Transpose wide to long **;
+39         proc transpose data=wide out=long;
+40         by dateff;
+41         var mktrf hml smb umd value_momentum gross_profit_plus_value;
+42         run;
+NOTE: PROC TRANSPOSE data=WORK.WIDE
+
+NOTE: The data set WORK.LONG has 96 observations and 4 variables.
+43
+44
+45         **3. Creating dataset portfolio **;
+46         data portfolio_temp (RENAME=(dateff=date _LABEL_=bin COL1=exret) KEEP=dateff _LABEL_ COL1);
+47         set long;
+48         run;
+NOTE: DATA WORK.PORTFOLIO_TEMP
+
+
+NOTE: There were 96 observations read from the data set WORK.LONG.
+NOTE: The data set WORK.PORTFOLIO_TEMP has 96 observations and 3 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+49
+50         **4. Merge Portfolio and factors monthly **;
+51         proc sql;
+52         create table final_portfolio as
+53         select a.*, a.exret + b.rf as ret,b.*
+54         from portfolio_temp as a, my.factors_monthly as b
+55         where a.date=b.dateff
+56         order by bin,a.date;
+57         quit;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.FINAL_PORTFOLIO created.
+NOTE: PROC SQL statement used.
+58         ** Question 5.1 **;
+59
+60         data final_portfolio_annual;
+61         set final_portfolio;
+62         where bin in ("Value plus Momentum", "Gross profit plus Value");
+63         by bin;
+64         if first.bin then cumret1=1;
+65         if month=1 then cumret1=1;
+66         if ret ne . then cumret1=cumret1*(1+ret);
+67         else cumret1=cumret1;
+68         cumret=cumret1-1;
+69         retain cumret1;
+70         format cumret percentn10.2 ;
+71         label cumret="Annual Cumulative Return";
+72         run;
+NOTE: DATA WORK.FINAL_PORTFOLIO_ANNUAL
+
+
+NOTE: There were 32 observations read from the data set WORK.FINAL_PORTFOLIO.
+      WHERE bin in ('Value plus Momentum', 'Gross profit plus Value');
+NOTE: The data set WORK.FINAL_PORTFOLIO_ANNUAL has 32 observations and 14 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+73
+74         data final_portfolio_annual_summary;
+75         set final_portfolio_annual;
+76         if month=12;
+77         run;
+NOTE: DATA WORK.FINAL_PORTFOLIO_ANNUAL_SUMMARY
+
+
+NOTE: There were 32 observations read from the data set WORK.FINAL_PORTFOLIO_ANNUAL.
+NOTE: The data set WORK.FINAL_PORTFOLIO_ANNUAL_SUMMARY has 4 observations and 14 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+78
+79         proc sort data=final_portfolio_annual_summary;
+80         by year;
+81         run;
+NOTE: PROC SORT data=WORK.FINAL_PORTFOLIO_ANNUAL_SUMMARY
+
+NOTE: There were 4 observations read from the data set WORK.FINAL_PORTFOLIO_ANNUAL_SUMMARY.
+NOTE: The data set WORK.FINAL_PORTFOLIO_ANNUAL_SUMMARY has 4 observations and 14 variables.
+NOTE: PROC SORT statement used.
+82
+83
+84         proc print data=final_portfolio_annual_summary (keep=bin year cumret);
+85         title1 "Comparison between the Strategies";
+86         title2 "Annual Strategy Performance";
+87         run;
+NOTE: PROC PRINT data=WORK.FINAL_PORTFOLIO_ANNUAL_SUMMARY
+
+NOTE: PROC PRINT completed: 4 observations printed, 3 variables
+88
+89
+90
+91
+92         proc transpose data=final_portfolio_annual_summary out=final_portfolio_annual_table (drop=_NAME_ _LABEL_);
+93         by year;
+94         var cumret;
+95         id bin;
+96         run;
+NOTE: PROC TRANSPOSE data=WORK.FINAL_PORTFOLIO_ANNUAL_SUMMARY
+
+NOTE: The data set WORK.FINAL_PORTFOLIO_ANNUAL_TABLE has 2 observations and 3 variables.
+97
+98
+99
+100        proc print data=final_portfolio_annual_table ;
+101        title "Annual returns comparison for both strategies";
+102        run;
+NOTE: PROC PRINT data=WORK.FINAL_PORTFOLIO_ANNUAL_TABLE
+
+NOTE: PROC PRINT completed: 2 observations printed, 3 variables
+103
+104        ** Question 5.2 **;
+105
+106        proc sort data=final_portfolio_annual_summary;
+107        by bin descending cumret;
+108        run;
+NOTE: PROC SORT data=WORK.FINAL_PORTFOLIO_ANNUAL_SUMMARY
+
+NOTE: There were 4 observations read from the data set WORK.FINAL_PORTFOLIO_ANNUAL_SUMMARY.
+NOTE: The data set WORK.FINAL_PORTFOLIO_ANNUAL_SUMMARY has 4 observations and 14 variables.
+NOTE: PROC SORT statement used.
+109
+110        proc rank data=final_portfolio_annual_summary out=Ranked_annual_returns descending;
+111        by bin;
+112        var cumret;
+113        ranks cumret_rank;
+114        run;
+NOTE: PROC RANK data=WORK.FINAL_PORTFOLIO_ANNUAL_SUMMARY out=WORK.RANKED_ANNUAL_RETURNS descending
+
+
+NOTE: There were 4 observations read from the data set WORK.FINAL_PORTFOLIO_ANNUAL_SUMMARY.
+NOTE: The data set WORK.RANKED_ANNUAL_RETURNS has 4 observations and 15 variables.
+NOTE: PROC RANK elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+115
+116
+117        proc sort data=Ranked_annual_returns out=Best_5_returns (keep= bin year cumret cumret_rank);
+118        by bin;
+119        where cumret_rank <=5;
+120        run;
+NOTE: PROC SORT data=WORK.RANKED_ANNUAL_RETURNS
+
+NOTE: There were 4 observations read from the data set WORK.RANKED_ANNUAL_RETURNS.
+      WHERE cumret_rank<=5;
+NOTE: The data set WORK.BEST_5_RETURNS has 4 observations and 4 variables.
+NOTE: PROC SORT statement used.
+121
+122        proc print data=Best_5_returns label;
+123        title "5 Best annual returns";
+124        run;
+NOTE: PROC PRINT data=WORK.BEST_5_RETURNS
+
+NOTE: PROC PRINT completed: 4 observations printed, 4 variables
+125
+126
+127        proc sort data=Ranked_annual_returns out=Worst_5_returns (keep= bin year cumret cumret_rank);
+128        by bin descending cumret_rank;
+129        where cumret_rank >=35;
+130        run;
+NOTE: PROC SORT data=WORK.RANKED_ANNUAL_RETURNS
+
+NOTE: There were 0 observations read from the data set WORK.RANKED_ANNUAL_RETURNS.
+      WHERE cumret_rank>=35;
+NOTE: The data set WORK.WORST_5_RETURNS has 0 observations and 4 variables.
+NOTE: PROC SORT statement used.
+131
+132        proc print data=Worst_5_returns label;
+133        title "5 Worst annual returns";
+134        run;
+NOTE: PROC PRINT data=WORK.WORST_5_RETURNS
+
+NOTE: No observations in data set WORK.WORST_5_RETURNS.
+135
+136        ** Question 5.3 **;
+137
+138        proc sort data=final_portfolio_annual_summary;
+139        by descending cumret;
+140        run;
+NOTE: PROC SORT data=WORK.FINAL_PORTFOLIO_ANNUAL_SUMMARY
+
+NOTE: There were 4 observations read from the data set WORK.FINAL_PORTFOLIO_ANNUAL_SUMMARY.
+NOTE: The data set WORK.FINAL_PORTFOLIO_ANNUAL_SUMMARY has 4 observations and 14 variables.
+NOTE: PROC SORT statement used.
+141
+142        proc rank data=final_portfolio_annual_summary out=Ranked_annual_returns_overall descending;
+143        var cumret;
+144        ranks cumret_rank;
+145        run;
+NOTE: PROC RANK data=WORK.FINAL_PORTFOLIO_ANNUAL_SUMMARY out=WORK.RANKED_ANNUAL_RETURNS_OVERALL descending
+
+
+NOTE: There were 4 observations read from the data set WORK.FINAL_PORTFOLIO_ANNUAL_SUMMARY.
+NOTE: The data set WORK.RANKED_ANNUAL_RETURNS_OVERALL has 4 observations and 15 variables.
+NOTE: PROC RANK elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+146
+147
+148        proc sort data=Ranked_annual_returns_overall out=Best_5_returns_overall (keep= bin year cumret cumret_rank);
+149        by descending cumret_rank;
+150        where cumret_rank <=5;
+151        run;
+NOTE: PROC SORT data=WORK.RANKED_ANNUAL_RETURNS_OVERALL
+
+NOTE: There were 4 observations read from the data set WORK.RANKED_ANNUAL_RETURNS_OVERALL.
+      WHERE cumret_rank<=5;
+NOTE: The data set WORK.BEST_5_RETURNS_OVERALL has 4 observations and 4 variables.
+NOTE: PROC SORT statement used.
+152
+153
+154
+155        proc sort data=Ranked_annual_returns_overall out=Worst_5_returns_overall (keep= bin year cumret cumret_rank);
+156        by cumret_rank;
+157        where cumret_rank >75;
+158        run;
+NOTE: PROC SORT data=WORK.RANKED_ANNUAL_RETURNS_OVERALL
+
+NOTE: There were 0 observations read from the data set WORK.RANKED_ANNUAL_RETURNS_OVERALL.
+      WHERE cumret_rank>75;
+NOTE: The data set WORK.WORST_5_RETURNS_OVERALL has 0 observations and 4 variables.
+NOTE: PROC SORT statement used.
+159
+160
+161
+162
+163        proc sgplot data=Best_5_returns_overall;
+164        title "Five Best Returns Overall";
+165        vbar cumret_rank / response=cumret datalabel=bin;
+166        run;
+NOTE: PROC SGPLOT data=WORK.BEST_5_RETURNS_OVERALL
+
+NOTE: PROC SGPLOT output written to: ./ods_output/sgplot.svg
+167
+168        proc sgplot data=Worst_5_returns_overall;
+169        title "Five Worst Returns Overall";
+170        vbar cumret_rank / response=cumret datalabel=bin;
+171        run;
+NOTE: PROC SGPLOT data=WORK.WORST_5_RETURNS_OVERALL
+
+NOTE: No observations in data set WORK.WORST_5_RETURNS_OVERALL.
+172
+173
+174        ** Question 5.4 **;
+175
+176        data final_portfolio_monthly;
+177        set final_portfolio;
+178        where bin in ("Value plus Momentum", "Gross profit plus Value");
+179        by bin;
+180        ind = 0;
+181        if ret>0 then ind=1;
+182        run;
+NOTE: DATA WORK.FINAL_PORTFOLIO_MONTHLY
+
+
+NOTE: There were 32 observations read from the data set WORK.FINAL_PORTFOLIO.
+      WHERE bin in ('Value plus Momentum', 'Gross profit plus Value');
+NOTE: The data set WORK.FINAL_PORTFOLIO_MONTHLY has 32 observations and 13 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+183
+184        proc sort data=final_portfolio_annual_summary ;
+185        by bin;
+186        run;
+NOTE: PROC SORT data=WORK.FINAL_PORTFOLIO_ANNUAL_SUMMARY
+
+NOTE: There were 4 observations read from the data set WORK.FINAL_PORTFOLIO_ANNUAL_SUMMARY.
+NOTE: The data set WORK.FINAL_PORTFOLIO_ANNUAL_SUMMARY has 4 observations and 14 variables.
+NOTE: PROC SORT statement used.
+187
+188        data final_portfolio_annually;
+189        set final_portfolio_annual_summary;
+190        where bin in ("Value plus Momentum", "Gross profit plus Value");
+191        by bin;
+192        ind = 0;
+193        if cumret>0 then ind=1;
+194        run;
+NOTE: DATA WORK.FINAL_PORTFOLIO_ANNUALLY
+
+
+NOTE: There were 4 observations read from the data set WORK.FINAL_PORTFOLIO_ANNUAL_SUMMARY.
+      WHERE bin in ('Value plus Momentum', 'Gross profit plus Value');
+NOTE: The data set WORK.FINAL_PORTFOLIO_ANNUALLY has 4 observations and 15 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+195
+196
+197
+198
+199        proc sql;
+200        create table return_indicators_monthly as
+201        select distinct bin,
+202        sum(ind)/count(month) as per_pos_months
+203        from final_portfolio_monthly
+204        group by bin
+205        order by bin;
+206        quit;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.RETURN_INDICATORS_MONTHLY created.
+NOTE: PROC SQL statement used.
+207
+208        proc sql;
+209        create table return_indicators_yearly as
+210        select distinct bin,
+211        sum(ind)/count(year) as per_pos_years
+212        from final_portfolio_annually
+213        group by bin
+214        order by bin;
+215        quit;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.RETURN_INDICATORS_YEARLY created.
+NOTE: PROC SQL statement used.
+216
+217
+218        proc sql;
+219        create table return_indicators_calculation as
+220        select distinct a.bin,
+221        a.per_pos_months,
+222        b.per_pos_years
+223        from return_indicators_monthly as a, return_indicators_yearly as b
+224        where a.bin=b.bin
+225        group by a.bin
+226        order by a.bin;
+227        quit;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.RETURN_INDICATORS_CALCULATION created.
+NOTE: PROC SQL statement used.
+228
+229        data return_indicators_labelled;
+230        set return_indicators_calculation;
+231        label per_pos_months='% of Positive Months';
+232        label per_pos_years='% of Positive Years';
+233        run;
+NOTE: DATA WORK.RETURN_INDICATORS_LABELLED
+
+
+NOTE: There were 2 observations read from the data set WORK.RETURN_INDICATORS_CALCULATION.
+NOTE: The data set WORK.RETURN_INDICATORS_LABELLED has 2 observations and 3 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+234
+235        proc print data=return_indicators_labelled label;
+236        title "Positive Return Months and Years (%)";
+237        format per_pos_months per_pos_years percent10.2;
+238        run;
+NOTE: PROC PRINT data=WORK.RETURN_INDICATORS_LABELLED
+
+NOTE: PROC PRINT completed: 2 observations printed, 3 variables

@@ -1,0 +1,41 @@
+                                           Comparison between the Strategies       07:17 Monday, November 30, 2026     1
+                                              Annual Strategy Performance
+
+                                  Obs    bin                        year        cumret
+
+                                   1     Gross profit plus Value    2021        9.70%
+                                   2     Value plus Momentum        2021        1.48%
+                                   3     Gross profit plus Value    2022        4.57%
+                                   4     Value plus Momentum        2022       -2.59%
+
+                                     Annual returns comparison for both strategies                                     2
+                                                                                   07:17 Monday, November 30, 2026
+
+                                                          Gross_
+                                                          profit_      Value_
+                                                           plus_       plus_
+                                          Obs    year      Value      Momentum
+
+                                           1     2021    0.097023     0.014776
+                                           2     2022    0.045749    -0.025925
+
+                                                 5 Best annual returns             07:17 Monday, November 30, 2026     3
+
+                                                                        Annual
+                                   LABEL OF FORMER                    Cumulative    cumret_
+                            Obs    VARIABLE                   year      Return        rank
+
+                             1     Gross profit plus Value    2021        9.70%        1
+                             2     Gross profit plus Value    2022        4.57%        2
+                             3     Value plus Momentum        2021        1.48%        1
+                             4     Value plus Momentum        2022       -2.59%        2
+
+                                          Positive Return Months and Years (%)     07:17 Monday, November 30, 2026     4
+
+                                                                       % of          % of
+                                      LABEL OF FORMER              Positive      Positive
+                               Obs    VARIABLE                       Months         Years
+
+                                1     Gross profit plus Value       75.00%       100.00%
+                                2     Value plus Momentum           56.25%        50.00%
+
