@@ -1,0 +1,18 @@
+{
+  "_captured_at": "2026-11-30T07:17:19.893881Z",
+  "_captured_run_id": "r_dd7c5eed7afc4c77a834bd1f06ab4850",
+  "status": "ok",
+  "exit_code": 0,
+  "log_contains": [
+    "NOTE: The data set WORK.FINAL_PORTFOLIO_ANNUAL_SUMMARY has 4 observations and 14 variables.",
+    "NOTE: The data set WORK.FINAL_PORTFOLIO_ANNUAL_TABLE has 2 observations and 3 variables."
+  ],
+  "log_does_not_contain": [
+    "ERROR:",
+    "[JENNER-ERROR"
+  ],
+  "diagnostics": {
+    "parse_warnings": [],
+    "runtime_warnings": []
+  }
+}

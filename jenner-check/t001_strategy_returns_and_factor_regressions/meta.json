@@ -1,0 +1,7 @@
+{
+  "bundle": "t001_strategy_returns_and_factor_regressions",
+  "source_file": "Quantitative-Analysis-Investment-Strategies.sas",
+  "source_blob_sha": "30d51b653c1c53f4e08fab953ccf3e88ce50ef68",
+  "source_commit": "69123eacd62df3ae60b1270168276e45152ff614",
+  "notes": "Script fragment, lines 275-452: cumulative performance, Sharpe ratios, CAPM and FF3 regressions, copied verbatim; the CRSP/Fama-French factor inputs it reads are replaced by a 16-month simulated factor table in autoexec.sas."
+}
